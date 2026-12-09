@@ -1,7 +1,8 @@
+package unf1x.url.shortener.dto
+
 import jakarta.validation.Validation
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import unf1x.url.shortener.dto.CreateLinkRequest
 
 class CreateLinkRequestTest {
 
