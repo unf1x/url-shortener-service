@@ -15,7 +15,8 @@ import java.time.temporal.ChronoUnit
 @Service
 class LinkService(
     private val linkRepository: LinkRepository,
-    private val shortCodeGenerator: ShortCodeGenerator
+    private val shortCodeGenerator: ShortCodeGenerator,
+    private val linkCacheService: LinkCacheService
 ) {
 
     fun createLink(url: String, ttlDays: Int?): LinkEntity {
@@ -45,12 +46,20 @@ class LinkService(
     }
 
     fun getOriginalUrl(code: String): String {
+        val cachedUrl = linkCacheService.get(code)
+
+        if (cachedUrl != null) {
+            return cachedUrl
+        }
+
         val link = linkRepository.findByCode(code)
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
 
         if (link.expiresAt?.isAfter(Instant.now()) == false) {
             throw ResponseStatusException(HttpStatus.NOT_FOUND)
         }
+
+        linkCacheService.put(code, link.originalUrl, link.expiresAt)
 
         return link.originalUrl
     }
@@ -70,5 +79,6 @@ class LinkService(
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
 
         linkRepository.delete(link)
+        linkCacheService.delete(code)
     }
 }
