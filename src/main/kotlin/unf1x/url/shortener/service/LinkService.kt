@@ -1,6 +1,7 @@
 package unf1x.url.shortener.service
 
 import org.hibernate.exception.ConstraintViolationException
+import org.springframework.dao.DataAccessException
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
@@ -11,6 +12,7 @@ import unf1x.url.shortener.generator.ShortCodeGenerator
 import unf1x.url.shortener.repository.LinkRepository
 import java.time.Instant
 import java.time.temporal.ChronoUnit
+import org.slf4j.LoggerFactory
 
 @Service
 class LinkService(
@@ -19,6 +21,7 @@ class LinkService(
     private val linkCacheService: LinkCacheService,
     private val clickCounterService: ClickCounterService
 ) {
+    private val logger = LoggerFactory.getLogger(javaClass)
 
     fun createLink(url: String, ttlDays: Int?): LinkEntity {
         val expiresAt = ttlDays?.let { days ->
@@ -50,7 +53,7 @@ class LinkService(
         val cachedUrl = linkCacheService.get(code)
 
         if (cachedUrl != null) {
-            clickCounterService.increment(code)
+            registerClick(code)
             return cachedUrl
         }
 
@@ -62,7 +65,7 @@ class LinkService(
         }
 
         linkCacheService.put(code, link.originalUrl, link.expiresAt)
-        clickCounterService.increment(code)
+        registerClick(code)
 
         return link.originalUrl
     }
@@ -71,18 +74,45 @@ class LinkService(
         val link = linkRepository.findByCode(code)
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
 
+        val redisClicks = try {
+            clickCounterService.getClicks(code)
+        } catch (e: DataAccessException) {
+            0L
+        }
+
         return LinkStatsResponse(
             originalUrl = link.originalUrl,
             createdAt = link.createdAt,
-            clicks = link.clickCount + clickCounterService.getClicks(code)
+            clicks = link.clickCount + redisClicks
         )
     }
     fun deleteLink(code: String) {
         val link = linkRepository.findByCode(code)
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
 
+        try {
+            linkCacheService.delete(code)
+        } catch (e: DataAccessException) {
+            throw ResponseStatusException(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "Redis unavailable",
+                e
+            )
+        }
+
         linkRepository.delete(link)
-        linkCacheService.delete(code)
-        clickCounterService.delete(code)
+
+        try {
+            clickCounterService.delete(code)
+        } catch (e: DataAccessException) {
+            logger.warn("Failed to delete click counter for $code", e)
+        }
+    }
+    private fun registerClick(code: String) {
+        try {
+            clickCounterService.increment(code)
+        } catch (e: DataAccessException) {
+            linkRepository.incrementClicks(code, 1L)
+        }
     }
 }

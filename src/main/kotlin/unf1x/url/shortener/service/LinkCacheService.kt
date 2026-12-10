@@ -1,5 +1,7 @@
 package unf1x.url.shortener.service
 
+import org.slf4j.LoggerFactory
+import org.springframework.dao.DataAccessException
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.stereotype.Service
 import java.time.Duration
@@ -11,9 +13,15 @@ class LinkCacheService(
 ) {
 
     private val cacheTtl = Duration.ofHours(1)
+    private val logger = LoggerFactory.getLogger(javaClass)
 
     fun get(code: String): String? {
-        return redisTemplate.opsForValue().get("link:$code")
+        return try {
+            redisTemplate.opsForValue().get("link:$code")
+        } catch (e: DataAccessException) {
+            logger.warn("Redis cache read failed", e)
+            null
+        }
     }
 
     fun put(code: String, url: String, expiresAt: Instant?) {
@@ -22,7 +30,12 @@ class LinkCacheService(
         } ?: cacheTtl
 
         if (ttl.toMillis() > 0) {
-            redisTemplate.opsForValue().set("link:$code", url, ttl)
+            try {
+                redisTemplate.opsForValue()
+                    .set("link:$code", url, ttl)
+            } catch (e: DataAccessException) {
+                logger.warn("Redis cache write failed", e)
+            }
         }
     }
 
