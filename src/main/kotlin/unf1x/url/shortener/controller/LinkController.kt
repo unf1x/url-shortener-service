@@ -4,12 +4,16 @@ package unf1x.url.shortener.controller
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.DeleteMapping
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import unf1x.url.shortener.dto.CreateLinkRequest
 import unf1x.url.shortener.dto.CreateLinkResponse
+import unf1x.url.shortener.dto.LinkStatsResponse
 import unf1x.url.shortener.service.LinkService
 
 
@@ -27,5 +31,17 @@ class LinkController(
         val shortUrl = "http://localhost:8081/$code"
         val createLinkResponse = CreateLinkResponse(code, shortUrl)
         return ResponseEntity(createLinkResponse, HttpStatus.CREATED)
+    }
+
+    @GetMapping("/{code}/stats")
+    fun getStats(@PathVariable code: String): LinkStatsResponse {
+        return linkService.getStats(code)
+    }
+
+    @DeleteMapping("/{code}")
+    fun deleteLink(@PathVariable code: String): ResponseEntity<Void> {
+        linkService.deleteLink(code)
+
+        return ResponseEntity.noContent().build()
     }
 }

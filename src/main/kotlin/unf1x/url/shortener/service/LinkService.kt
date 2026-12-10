@@ -2,7 +2,10 @@ package unf1x.url.shortener.service
 
 import org.hibernate.exception.ConstraintViolationException
 import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
+import org.springframework.web.server.ResponseStatusException
+import unf1x.url.shortener.dto.LinkStatsResponse
 import unf1x.url.shortener.entity.LinkEntity
 import unf1x.url.shortener.generator.ShortCodeGenerator
 import unf1x.url.shortener.repository.LinkRepository
@@ -39,5 +42,33 @@ class LinkService(
         }
 
         throw IllegalStateException("Failed to generate unique code")
+    }
+
+    fun getOriginalUrl(code: String): String {
+        val link = linkRepository.findByCode(code)
+            ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
+
+        if (link.expiresAt?.isAfter(Instant.now()) == false) {
+            throw ResponseStatusException(HttpStatus.NOT_FOUND)
+        }
+
+        return link.originalUrl
+    }
+
+    fun getStats(code: String): LinkStatsResponse {
+        val link = linkRepository.findByCode(code)
+            ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
+
+        return LinkStatsResponse(
+            originalUrl = link.originalUrl,
+            createdAt = link.createdAt,
+            clicks = link.clickCount
+        )
+    }
+    fun deleteLink(code: String) {
+        val link = linkRepository.findByCode(code)
+            ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
+
+        linkRepository.delete(link)
     }
 }
